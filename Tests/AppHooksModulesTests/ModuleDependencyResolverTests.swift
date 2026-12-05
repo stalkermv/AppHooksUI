@@ -1,6 +1,7 @@
 import Testing
 @testable import AppHooksModules
 
+@Suite("Module dependency resolver")
 struct ModuleDependencyResolverTests {
 
     @Test

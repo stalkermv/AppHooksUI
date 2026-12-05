@@ -1,6 +1,7 @@
 import Testing
 @testable import AppHooksModules
 
+@Suite("Module bootstrap boundaries")
 struct ModuleBootstrapBoundaryTests {
     @Test
     @MainActor

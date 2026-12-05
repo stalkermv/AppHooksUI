@@ -8,6 +8,7 @@ import Testing
 import AppKit
 #endif
 
+@Suite("BufferedPassthroughSubject")
 struct BufferedPassthroughSubjectTests {
     @Test
     func passesValuesToActiveSubscribers() {

@@ -4,6 +4,7 @@ import Foundation
 import Testing
 @testable import AppHooksUI
 
+@Suite("Buffered subject ordering")
 struct BufferedSubjectOrderingTests {
     @Test
     func completionWaitsForSubscriptionHandshake() throws {

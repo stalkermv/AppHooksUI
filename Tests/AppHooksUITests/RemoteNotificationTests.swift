@@ -3,6 +3,7 @@ import Testing
 import UIKit
 @testable import AppHooksUI
 
+@Suite("Remote notifications")
 @MainActor
 struct RemoteNotificationTests {
     @Test
