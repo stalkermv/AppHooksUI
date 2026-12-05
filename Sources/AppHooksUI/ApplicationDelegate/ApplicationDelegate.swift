@@ -1,8 +1,3 @@
-//
-//  ApplicationDelegate.swift
-//  AppHooksUI
-//
-
 import Combine
 import Foundation
 import SwiftUI

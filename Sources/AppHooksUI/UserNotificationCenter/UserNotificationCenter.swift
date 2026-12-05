@@ -1,8 +1,3 @@
-//
-//  UserNotificationCenter.swift
-//  AppHooksUI
-//
-
 #if os(iOS) || os(macOS)
 import Foundation
 import UserNotifications
