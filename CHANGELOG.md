@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 2.0.0-beta.1 - 2026-12-12
+
 2.0 is a breaking release. The README has a migration guide (1.x to 2.0) with every removed symbol and its replacement.
 
 ### Removed

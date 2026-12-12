@@ -31,10 +31,10 @@ App lifecycle state is not part of this package. Use SwiftUI's `scenePhase` with
 Add the package to the `dependencies` array in your `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/stalkermv/AppHooksUI", branch: "2.0")
+.package(url: "https://github.com/stalkermv/AppHooksUI", from: "2.0.0-beta.1")
 ```
 
-2.0 has no tagged release yet, so the requirement points at the `2.0` branch. Once a pre-release is tagged, use `from: "2.0.0-beta.1"` (a plain `from: "2.0.0"` does not resolve pre-releases).
+2.0 is in pre-release. A plain `from: "2.0.0"` does not resolve pre-releases, so name the beta you start from.
 
 Then add the products you use to your target:
 
