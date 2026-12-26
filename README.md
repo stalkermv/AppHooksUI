@@ -131,7 +131,7 @@ or an async closure that looks at the notification:
 }
 ```
 
-The policy is active while the view is on screen. If several views set one, the most recently shown view wins. The closure is not guaranteed to run on the main actor.
+The policy is registered for as long as the view exists, not only while it is visible: a pushed screen, a sheet or another tab covering the view does not remove it. It is dropped when SwiftUI removes the view. If several views set one, the most recently shown view wins. The closure is not guaranteed to run on the main actor.
 
 ### `onRegisterDeviceToken(_:)` (iOS)
 
@@ -139,7 +139,9 @@ Receives the APNs device token, or the registration error, as a `Result<Data, Er
 
 ### `onReceiveRemoteNotification(_:)` (iOS)
 
-Handles a background push and returns the result to pass back to the system. The closure runs synchronously on the main actor, so it cannot wait for long async work. If several views handle pushes, the most recently shown one wins. If no view is handling pushes, the package answers `.noData`.
+Handles a background push and returns the result to pass back to the system. The closure runs synchronously on the main actor, so it cannot wait for long async work. The handler has the same lifetime as a presentation policy: it stays registered while the view is covered and is dropped when the view is removed. If several views handle pushes, the most recently shown one wins. If no view is handling pushes, the package answers `.noData`.
+
+SwiftUI decides how long a view exists. In lazy containers such as `List`, a row that scrolled off screen can stay registered, so attach these modifiers to a view above the container.
 
 ### The notification center delegate
 

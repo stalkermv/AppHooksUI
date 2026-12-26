@@ -21,140 +21,130 @@ struct RemoteNotificationTests {
     }
 
     @Test
-    func newestMountedHandlerReceivesPayloadAndCompletesOnce() {
+    func newestShownHandlerReceivesPayloadAndCompletesOnce() {
         let delegate = ApplicationDelegate()
         var receivedEvents: [String] = []
-        var results: [RemoteNotificationResult] = []
-        let firstID = delegate.registerRemoteNotificationHandler { notification in
+        let first = delegate.show { notification in
             receivedEvents.append(notification.userInfo["event"] as? String ?? "missing")
             return .failed
         }
-        let secondID = delegate.registerRemoteNotificationHandler { notification in
+        let second = delegate.show { notification in
             receivedEvents.append(notification.userInfo["event"] as? String ?? "missing")
             return .newData
         }
-        defer {
-            delegate.unregisterRemoteNotificationHandler(firstID)
-            delegate.unregisterRemoteNotificationHandler(secondID)
-        }
 
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "second"],
-            fetchCompletionHandler: { results.append($0) }
-        )
+        let results = delegate.receive(["event": "second"])
 
         #expect(receivedEvents == ["second"])
         #expect(results == [.newData])
-        #expect(results.count == 1)
+        withExtendedLifetime((first, second)) {}
     }
 
     @Test
-    func updatingAHandlerPreservesItsRegistrationPriority() {
+    func showingAgainGivesTheHighestPrecedence() {
         let delegate = ApplicationDelegate()
-        var results: [RemoteNotificationResult] = []
-        let firstID = delegate.registerRemoteNotificationHandler { _ in .failed }
-        let secondID = delegate.registerRemoteNotificationHandler { _ in .newData }
-        defer {
-            delegate.unregisterRemoteNotificationHandler(firstID)
-            delegate.unregisterRemoteNotificationHandler(secondID)
+        let first = delegate.show { _ in .failed }
+        let second = delegate.show { _ in .newData }
+
+        delegate.remoteNotificationHandlers.show(first) { _ in .failed }
+
+        #expect(delegate.receive() == [.failed])
+        withExtendedLifetime((first, second)) {}
+    }
+
+    @Test
+    func updatingAHandlerPreservesItsPrecedence() {
+        let delegate = ApplicationDelegate()
+        let first = delegate.show { _ in .failed }
+        let second = delegate.show { _ in .newData }
+
+        delegate.remoteNotificationHandlers.update(first) { _ in .noData }
+
+        #expect(delegate.receive() == [.newData])
+        withExtendedLifetime((first, second)) {}
+    }
+
+    @Test
+    func releasingSelectedHandlersRestoresTheSurvivingPredecessor() {
+        let delegate = ApplicationDelegate()
+        var registrations = [
+            delegate.show { _ in .failed },
+            delegate.show { _ in .noData },
+            delegate.show { _ in .newData },
+        ]
+        #expect(delegate.receive() == [.newData])
+
+        registrations.removeLast(2)
+
+        #expect(delegate.receive() == [.failed])
+        withExtendedLifetime(registrations) {}
+    }
+
+    @Test
+    func releasingAnUnselectedHandlerDoesNotChangeTheCurrentOne() {
+        let delegate = ApplicationDelegate()
+        var registrations = [
+            delegate.show { _ in .failed },
+            delegate.show { _ in .newData },
+        ]
+
+        registrations.removeFirst()
+
+        #expect(delegate.receive() == [.newData])
+        withExtendedLifetime(registrations) {}
+    }
+
+    @Test
+    func updatingARegistrationThatWasNeverShownDoesNotRegisterIt() {
+        let delegate = ApplicationDelegate()
+        let unshown = Registration()
+
+        delegate.remoteNotificationHandlers.update(unshown) { _ in .failed }
+
+        #expect(delegate.receive() == [.noData])
+        withExtendedLifetime(unshown) {}
+    }
+
+    @Test
+    func releasedHandlerIsNotRetained() {
+        final class Probe {}
+        let delegate = ApplicationDelegate()
+        weak var captured: Probe?
+        var registrations: [Registration] = []
+        do {
+            let probe = Probe()
+            captured = probe
+            registrations = [
+                delegate.show { _ in
+                    withExtendedLifetime(probe) { .newData }
+                }
+            ]
         }
+        #expect(captured != nil)
 
-        delegate.updateRemoteNotificationHandler(firstID) { _ in .noData }
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "priority"],
-            fetchCompletionHandler: { results.append($0) }
-        )
+        registrations.removeAll()
 
-        #expect(results == [.newData])
+        #expect(captured == nil)
+    }
+}
+
+private typealias Registration = HandlerRegistration<ApplicationDelegate.RemoteNotificationHandler>
+
+private extension ApplicationDelegate {
+    func show(_ handler: @escaping RemoteNotificationHandler) -> Registration {
+        let registration = Registration()
+        remoteNotificationHandlers.show(registration, handler: handler)
+        return registration
     }
 
-    @Test
-    func removingSelectedHandlerRestoresTheStillMountedPredecessor() {
-        let delegate = ApplicationDelegate()
+    func receive(_ userInfo: [AnyHashable: Any] = [:]) -> [RemoteNotificationResult] {
         var results: [RemoteNotificationResult] = []
-        let firstID = delegate.registerRemoteNotificationHandler { _ in .failed }
-        let secondID = delegate.registerRemoteNotificationHandler { _ in .noData }
-        let thirdID = delegate.registerRemoteNotificationHandler { _ in .newData }
-        defer {
-            delegate.unregisterRemoteNotificationHandler(firstID)
-            delegate.unregisterRemoteNotificationHandler(secondID)
-            delegate.unregisterRemoteNotificationHandler(thirdID)
-        }
-
-        delegate.unregisterRemoteNotificationHandler(secondID)
-        delegate.unregisterRemoteNotificationHandler(thirdID)
-        delegate.application(
+        application(
             UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "predecessor"],
+            didReceiveRemoteNotification: userInfo,
             fetchCompletionHandler: { results.append($0) }
         )
-
-        #expect(results == [.failed])
-    }
-
-    @Test
-    func removingAnUnselectedHandlerDoesNotChangeTheCurrentHandler() {
-        let delegate = ApplicationDelegate()
-        var results: [RemoteNotificationResult] = []
-        let firstID = delegate.registerRemoteNotificationHandler { _ in .failed }
-        let secondID = delegate.registerRemoteNotificationHandler { _ in .newData }
-        defer {
-            delegate.unregisterRemoteNotificationHandler(firstID)
-            delegate.unregisterRemoteNotificationHandler(secondID)
-        }
-
-        delegate.unregisterRemoteNotificationHandler(firstID)
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "current"],
-            fetchCompletionHandler: { results.append($0) }
-        )
-
-        #expect(results == [.newData])
-    }
-
-    @Test
-    func staleRegistrationUpdatesAndRemovalAreIgnored() {
-        let delegate = ApplicationDelegate()
-        var results: [RemoteNotificationResult] = []
-        let id = delegate.registerRemoteNotificationHandler { _ in .newData }
-        defer { delegate.unregisterRemoteNotificationHandler(id) }
-
-        delegate.updateRemoteNotificationHandler(UUID()) { _ in .failed }
-        delegate.unregisterRemoteNotificationHandler(UUID())
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "stale"],
-            fetchCompletionHandler: { results.append($0) }
-        )
-
-        #expect(results == [.newData])
-    }
-
-    @Test
-    func remountReceivesOnlyFutureNotifications() {
-        let delegate = ApplicationDelegate()
-        var results: [RemoteNotificationResult] = []
-        let initialID = delegate.registerRemoteNotificationHandler { _ in .newData }
-        delegate.unregisterRemoteNotificationHandler(initialID)
-
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "gap"],
-            fetchCompletionHandler: { results.append($0) }
-        )
-
-        let remountedID = delegate.registerRemoteNotificationHandler { _ in .failed }
-        defer { delegate.unregisterRemoteNotificationHandler(remountedID) }
-        delegate.application(
-            UIApplication.shared,
-            didReceiveRemoteNotification: ["event": "remounted"],
-            fetchCompletionHandler: { results.append($0) }
-        )
-
-        #expect(results == [.noData, .failed])
+        return results
     }
 }
 #endif

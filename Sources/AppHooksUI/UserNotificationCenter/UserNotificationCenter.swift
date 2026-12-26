@@ -4,7 +4,8 @@ import UserNotifications
 
 /// Package-owned `UNUserNotificationCenterDelegate` plumbing.
 ///
-/// View modifiers register handlers with this object while they are mounted.
+/// View modifiers register handlers with this object for as long as their
+/// views exist.
 /// Registration is protected by a lock because UserNotifications may invoke
 /// its delegate off the main actor.
 final class UserNotificationCenter: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
@@ -13,37 +14,30 @@ final class UserNotificationCenter: NSObject, UNUserNotificationCenterDelegate, 
     let responseSubject = BufferedPassthroughSubject<UNNotificationResponse, Never>()
 
     private let lock = NSLock()
-    private var presentationHandlers: [UUID: PresentationHandler] = [:]
-    private var presentationOrder: [UUID] = []
+    private var presentationHandlers = HandlerStack<PresentationHandler>()
 
-    func registerPresentationHandler(_ handler: @escaping PresentationHandler) -> UUID {
-        let id = UUID()
+    /// Gives this policy the highest precedence.
+    func showPresentationHandler(
+        _ registration: HandlerRegistration<PresentationHandler>,
+        _ handler: @escaping PresentationHandler
+    ) {
         lock.withLock {
-            presentationHandlers[id] = handler
-            presentationOrder.append(id)
-        }
-        return id
-    }
-
-    func unregisterPresentationHandler(_ id: UUID) {
-        lock.withLock {
-            presentationHandlers.removeValue(forKey: id)
-            presentationOrder.removeAll { $0 == id }
+            presentationHandlers.show(registration, handler: handler)
         }
     }
 
-    /// Replaces a mounted policy without changing its precedence.
-    func updatePresentationHandler(_ id: UUID, _ handler: @escaping PresentationHandler) {
+    /// Replaces a policy without changing its precedence.
+    func updatePresentationHandler(
+        _ registration: HandlerRegistration<PresentationHandler>,
+        _ handler: @escaping PresentationHandler
+    ) {
         lock.withLock {
-            guard presentationHandlers[id] != nil else { return }
-            presentationHandlers[id] = handler
+            presentationHandlers.update(registration, handler: handler)
         }
     }
 
     var currentPresentationHandler: PresentationHandler? {
-        lock.withLock {
-            presentationOrder.last.flatMap { presentationHandlers[$0] }
-        }
+        lock.withLock { presentationHandlers.current }
     }
 
     /// Called when a notification arrives while the app is in the foreground.

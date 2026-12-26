@@ -29,8 +29,7 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
     typealias RemoteNotificationHandler =
         @MainActor (PushNotification) -> RemoteNotificationResult
 
-    private var remoteNotificationHandlers: [UUID: RemoteNotificationHandler] = [:]
-    private var remoteNotificationOrder: [UUID] = []
+    var remoteNotificationHandlers = HandlerStack<RemoteNotificationHandler>()
     #endif
 
     public override init() {
@@ -73,33 +72,10 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        let result = remoteNotificationOrder.last
-            .flatMap { remoteNotificationHandlers[$0] }?(
-                PushNotification(userInfo: userInfo)
-            ) ?? .noData
+        let result = remoteNotificationHandlers.current?(
+            PushNotification(userInfo: userInfo)
+        ) ?? .noData
         completionHandler(result)
-    }
-
-    func registerRemoteNotificationHandler(
-        _ handler: @escaping RemoteNotificationHandler
-    ) -> UUID {
-        let id = UUID()
-        remoteNotificationHandlers[id] = handler
-        remoteNotificationOrder.append(id)
-        return id
-    }
-
-    func updateRemoteNotificationHandler(
-        _ id: UUID,
-        _ handler: @escaping RemoteNotificationHandler
-    ) {
-        guard remoteNotificationHandlers[id] != nil else { return }
-        remoteNotificationHandlers[id] = handler
-    }
-
-    func unregisterRemoteNotificationHandler(_ id: UUID) {
-        remoteNotificationHandlers.removeValue(forKey: id)
-        remoteNotificationOrder.removeAll { $0 == id }
     }
 
     #elseif os(macOS)

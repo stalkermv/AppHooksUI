@@ -4,6 +4,10 @@ import UserNotifications
 extension View {
     /// Registers an asynchronous foreground-notification presentation policy
     /// for the lifetime of this view.
+    ///
+    /// The policy stays registered while a pushed screen, a sheet or another
+    /// tab covers the view. If several views set one, the most recently shown
+    /// view wins.
     @MainActor
     public func userNotificationPresentationOptions(
         _ presentationOptions: @escaping @Sendable (UNNotification) async -> UNNotificationPresentationOptions
@@ -24,7 +28,7 @@ extension View {
 @MainActor
 private struct PresentUserNotificationViewModifier: ViewModifier {
     @EnvironmentObject private var delegate: ApplicationDelegate
-    @State private var registrationID: UUID?
+    @State private var registration = HandlerRegistration<UserNotificationCenter.PresentationHandler>()
 
     private let policyRevision = UUID()
     let presentationOptions: @Sendable (UNNotification) async -> UNNotificationPresentationOptions
@@ -36,17 +40,10 @@ private struct PresentUserNotificationViewModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                guard registrationID == nil else { return }
-                registrationID = delegate.userNotificationCenter.registerPresentationHandler(presentationOptions)
+                delegate.userNotificationCenter.showPresentationHandler(registration, presentationOptions)
             }
             .onChange(of: policyRevision) {
-                guard let registrationID else { return }
-                delegate.userNotificationCenter.updatePresentationHandler(registrationID, presentationOptions)
-            }
-            .onDisappear {
-                guard let registrationID else { return }
-                delegate.userNotificationCenter.unregisterPresentationHandler(registrationID)
-                self.registrationID = nil
+                delegate.userNotificationCenter.updatePresentationHandler(registration, presentationOptions)
             }
     }
 }

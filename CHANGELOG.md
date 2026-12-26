@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- `onReceiveRemoteNotification(_:)` and `userNotificationPresentationOptions(_:)` stay registered while their view is covered by a pushed screen, a sheet or another tab. In 2.0.0-beta.1 the handler was dropped when the view left the screen, so a modifier on the root of a `NavigationStack` stopped working after a push. It is now dropped only when SwiftUI removes the view.
+
 ## 2.0.0-beta.1 - 2026-12-12
 
 2.0 is a breaking release. The README has a migration guide (1.x to 2.0) with every removed symbol and its replacement.
