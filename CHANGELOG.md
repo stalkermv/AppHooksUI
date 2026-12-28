@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 2.0.0-beta.2 - 2026-12-28
+
 ### Added
 
 - `Scene.lastWindowCloseBehavior(_:)` and `LastWindowCloseBehavior` (`.automatic`, `.keepRunning`, `.terminate`) on macOS to control whether the app terminates when its last window closes without writing a custom `NSApplicationDelegate`.

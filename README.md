@@ -31,7 +31,7 @@ App lifecycle state is not part of this package. Use SwiftUI's `scenePhase` with
 Add the package to the `dependencies` array in your `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/stalkermv/AppHooksUI", from: "2.0.0-beta.1")
+.package(url: "https://github.com/stalkermv/AppHooksUI", from: "2.0.0-beta.2")
 ```
 
 2.0 is in pre-release. A plain `from: "2.0.0"` does not resolve pre-releases, so name the beta you start from.
