@@ -10,11 +10,12 @@ public typealias PlatformApplication = UIApplication
 public typealias LaunchOptionsKey = UIApplication.LaunchOptionsKey
 #elseif os(macOS)
 import AppKit
+import os
 public typealias AppDelegateBase = NSObject & NSApplicationDelegate
 public typealias PlatformApplication = NSApplication
 #endif
 
-/// Bridges platform notification callbacks into SwiftUI.
+/// Bridges platform application delegate callbacks into SwiftUI.
 ///
 /// Install exactly one instance with the platform adaptor in the app entry
 /// point. SwiftUI automatically injects this `ObservableObject` into the
@@ -30,10 +31,24 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
         @MainActor (PushNotification) -> RemoteNotificationResult
 
     var remoteNotificationHandlers = HandlerStack<RemoteNotificationHandler>()
+    #elseif os(macOS)
+    static weak var active: ApplicationDelegate?
+
+    private let lastWindowCloseBehaviorLock = OSAllocatedUnfairLock(
+        initialState: LastWindowCloseBehavior.automatic
+    )
+
+    var lastWindowCloseBehavior: LastWindowCloseBehavior {
+        get { lastWindowCloseBehaviorLock.withLock { $0 } }
+        set { lastWindowCloseBehaviorLock.withLock { $0 = newValue } }
+    }
     #endif
 
     public override init() {
         super.init()
+        #if os(macOS)
+        Self.active = self
+        #endif
     }
 
     #if os(iOS)
@@ -79,9 +94,20 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
     }
 
     #elseif os(macOS)
+    public nonisolated override func responds(to aSelector: Selector!) -> Bool {
+        if aSelector == #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:)) {
+            return lastWindowCloseBehaviorLock.withLock { $0 != .automatic }
+        }
+        return super.responds(to: aSelector)
+    }
+
     public func applicationWillFinishLaunching(_ notification: Notification) {
         guard notification.object is PlatformApplication else { return }
         installUserNotificationDelegate()
+    }
+
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        lastWindowCloseBehavior == .terminate
     }
     #endif
 

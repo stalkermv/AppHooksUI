@@ -4,7 +4,7 @@ AppHooksUI brings application delegate callbacks into SwiftUI. You install one d
 
 The package has two products:
 
-- **AppHooksUI**: notification responses, foreground presentation options, APNs device tokens and background pushes as SwiftUI modifiers.
+- **AppHooksUI**: notification responses, foreground presentation options, APNs device tokens, background pushes and macOS last-window termination behavior as SwiftUI modifiers.
 - **AppHooksModules**: startup work described as modules with dependencies, configured in a predictable order.
 
 App lifecycle state is not part of this package. Use SwiftUI's `scenePhase` with `onChange`.
@@ -20,7 +20,7 @@ App lifecycle state is not part of this package. Use SwiftUI's `scenePhase` with
 | iOS | 17.0 |
 | macOS | 14.0 |
 
-`onRegisterDeviceToken` and `onReceiveRemoteNotification` are iOS only. tvOS and watchOS are not supported: the delegate APIs this package wraps are not available there.
+`onRegisterDeviceToken` and `onReceiveRemoteNotification` are iOS only; `lastWindowCloseBehavior(_:)` is macOS only. tvOS and watchOS are not supported: the delegate APIs this package wraps are not available there.
 
 ---
 
@@ -146,6 +146,37 @@ SwiftUI decides how long a view exists. In lazy containers such as `List`, a row
 ### The notification center delegate
 
 `ApplicationDelegate` sets itself up as `UNUserNotificationCenter.current().delegate` when the app launches. If your app sets its own notification center delegate, the response and presentation modifiers will not be called.
+
+---
+
+## Last-window close behavior (macOS)
+
+On macOS, SwiftUI terminates an app whose primary scene is a `Window` when its last window closes, while a `WindowGroup` app stays running. Override that policy on a `Scene` with `lastWindowCloseBehavior(_:)`:
+
+```swift
+import AppHooksUI
+import SwiftUI
+
+@main
+struct MyApp: App {
+    @NSApplicationDelegateAdaptor(ApplicationDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        Window("Main", id: "main") {
+            ContentView()
+        }
+        .lastWindowCloseBehavior(.keepRunning)
+    }
+}
+```
+
+The available behaviors in `LastWindowCloseBehavior` are:
+
+- `.automatic`: defers to SwiftUI and AppKit's default for the app's scenes (default when the modifier is not used).
+- `.keepRunning`: keeps the application running after its last window closes.
+- `.terminate`: terminates the application when its last window closes.
+
+Applying `lastWindowCloseBehavior(_:)` without installing `@NSApplicationDelegateAdaptor(ApplicationDelegate.self)` stops the app with an error.
 
 ---
 
