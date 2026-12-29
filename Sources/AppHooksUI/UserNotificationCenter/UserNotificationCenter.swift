@@ -17,12 +17,12 @@ final class UserNotificationCenter: NSObject, UNUserNotificationCenterDelegate, 
     private var presentationHandlers = HandlerStack<PresentationHandler>()
 
     /// Gives this policy the highest precedence.
-    func showPresentationHandler(
+    func activatePresentationHandler(
         _ registration: HandlerRegistration<PresentationHandler>,
         _ handler: @escaping PresentationHandler
     ) {
         lock.withLock {
-            presentationHandlers.show(registration, handler: handler)
+            presentationHandlers.activate(registration, handler: handler)
         }
     }
 
@@ -37,7 +37,7 @@ final class UserNotificationCenter: NSObject, UNUserNotificationCenterDelegate, 
     }
 
     var currentPresentationHandler: PresentationHandler? {
-        lock.withLock { presentationHandlers.current }
+        lock.withLock { presentationHandlers.currentHandler }
     }
 
     /// Called when a notification arrives while the app is in the foreground.

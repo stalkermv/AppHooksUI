@@ -53,50 +53,21 @@ private struct LifecycleHostView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(String(describing: phase))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(describing: phase))
-                .accessibilityIdentifier("applicationPhase")
-            Text(phases.map { String(describing: $0) }.joined(separator: ","))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(phases.map { String(describing: $0) }.joined(separator: ","))
-                .accessibilityIdentifier("phaseHistory")
-            Text(String(describing: type(of: delegate)))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(describing: type(of: delegate)))
-                .accessibilityIdentifier("delegateReady")
-            Text(UNUserNotificationCenter.current().delegate == nil ? "missing" : "installed")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    UNUserNotificationCenter.current().delegate == nil ? "missing" : "installed"
-                )
-                .accessibilityIdentifier("notificationDelegateReady")
-            Text("\(initialCount)")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(initialCount)")
-                .accessibilityIdentifier("initialCount")
-            Text(initialStage)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(initialStage)
-                .accessibilityIdentifier("initialStage")
+            ProbeValue(String(describing: phase), id: "applicationPhase")
+            ProbeValue(phases.map { String(describing: $0) }.joined(separator: ","), id: "phaseHistory")
+            ProbeValue(String(describing: type(of: delegate)), id: "delegateReady")
+            ProbeValue(
+                UNUserNotificationCenter.current().delegate == nil ? "missing" : "installed",
+                id: "notificationDelegateReady"
+            )
+            ProbeValue("\(initialCount)", id: "initialCount")
+            ProbeValue(initialStage, id: "initialStage")
             Button("Toggle handler") { mounted.toggle() }
                 .accessibilityIdentifier("toggleHandler")
-            Text(presentation)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(presentation)
-                .accessibilityIdentifier("presentationResult")
-            Text("\(responses)")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(responses)")
-                .accessibilityIdentifier("responseCount")
-            Text(scheduledNotificationID)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(scheduledNotificationID)
-                .accessibilityIdentifier("scheduledNotificationID")
-            Text(receivedResponseID)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(receivedResponseID)
-                .accessibilityIdentifier("receivedResponseID")
+            ProbeValue(presentation, id: "presentationResult")
+            ProbeValue("\(responses)", id: "responseCount")
+            ProbeValue(scheduledNotificationID, id: "scheduledNotificationID")
+            ProbeValue(receivedResponseID, id: "receivedResponseID")
             Button("Toggle presentation") { bannerEnabled.toggle() }
                 .accessibilityIdentifier("togglePresentation")
             Button("Send notification") {

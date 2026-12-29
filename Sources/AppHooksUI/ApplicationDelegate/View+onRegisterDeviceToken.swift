@@ -10,12 +10,12 @@ extension View {
     public func onRegisterDeviceToken(
         _ handler: @escaping @MainActor (Result<Data, Error>) -> Void
     ) -> some View {
-        modifier(ReceiveDeviceTokenViewModifier(handler: handler))
+        modifier(DeviceTokenRegistrationModifier(handler: handler))
     }
 }
 
 @MainActor
-private struct ReceiveDeviceTokenViewModifier: ViewModifier {
+private struct DeviceTokenRegistrationModifier: ViewModifier {
     @EnvironmentObject private var appDelegate: ApplicationDelegate
     let handler: @MainActor (Result<Data, Error>) -> Void
 

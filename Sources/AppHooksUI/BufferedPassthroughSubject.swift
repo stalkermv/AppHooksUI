@@ -18,13 +18,41 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
         let subscriber: AnySubscriber<Output, Failure>
         var demand: Subscribers.Demand = .none
         var isReady = false
-        var isDraining = false
-        var isCancelled = false
-        var pending: [Event] = []
-        var nextEvent = 0
+        private var isDraining = false
+        private(set) var isCancelled = false
+        private var pendingEvents: [Event] = []
+        private var nextEventIndex = 0
 
         init(_ subscriber: AnySubscriber<Output, Failure>) {
             self.subscriber = subscriber
+        }
+
+        // All state transitions run under the subject lock.
+        func enqueue(_ event: Event) {
+            if case .value = event { demand -= .max(1) }
+            pendingEvents.append(event)
+        }
+
+        func cancel() {
+            isCancelled = true
+            pendingEvents.removeAll()
+        }
+
+        func beginDraining() -> Bool {
+            guard isReady, !isCancelled, !isDraining else { return false }
+            isDraining = true
+            return true
+        }
+
+        func dequeue() -> Event? {
+            guard !isCancelled, nextEventIndex < pendingEvents.count else {
+                pendingEvents.removeAll(keepingCapacity: true)
+                nextEventIndex = 0
+                isDraining = false
+                return nil
+            }
+            defer { nextEventIndex += 1 }
+            return pendingEvents[nextEventIndex]
         }
     }
 
@@ -69,8 +97,7 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
             }
             let recipients = subscribers.filter { !$0.isCancelled && $0.demand > .none }
             for state in recipients {
-                state.demand -= .max(1)
-                state.pending.append(.value(value))
+                state.enqueue(.value(value))
             }
             return recipients
         }
@@ -84,7 +111,7 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
             buffered = nil
             bufferedRecipientID = nil
             for state in subscribers {
-                state.pending.append(.completion(completion))
+                state.enqueue(.completion(completion))
             }
             return subscribers
         }
@@ -100,7 +127,7 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
         let token = Token(subject: self, id: state.id)
         lock.withLock {
             if let completion {
-                state.pending.append(.completion(completion))
+                state.enqueue(.completion(completion))
             } else if subscribers.isEmpty, buffered != nil {
                 bufferedRecipientID = state.id
             }
@@ -112,7 +139,7 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
         lock.withLock {
             guard !state.isCancelled else { return }
             state.isReady = true
-            takeBuffered(for: state)
+            enqueueBufferedValue(for: state)
         }
         drain(state)
     }
@@ -123,7 +150,7 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
                 return Optional<SubscriberState>.none
             }
             state.demand += demand
-            takeBuffered(for: state)
+            enqueueBufferedValue(for: state)
             return state
         }
         if let state { drain(state) }
@@ -135,12 +162,11 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
                 return Optional<SubscriberState>.none
             }
             let removed = subscribers.remove(at: index)
-            removed.isCancelled = true
-            removed.pending.removeAll()
+            removed.cancel()
             if bufferedRecipientID == id {
                 bufferedRecipientID = subscribers.first?.id
                 if let next = subscribers.first {
-                    takeBuffered(for: next)
+                    enqueueBufferedValue(for: next)
                     return next
                 }
             }
@@ -150,49 +176,43 @@ final class BufferedPassthroughSubject<Output, Failure: Error>: Subject, @unchec
     }
 
     /// Requires the subject lock.
-    private func takeBuffered(for state: SubscriberState) {
+    private func enqueueBufferedValue(for state: SubscriberState) {
         guard completion == nil, !state.isCancelled, state.demand > .none,
               bufferedRecipientID == state.id, let buffered else { return }
         self.buffered = nil
         bufferedRecipientID = nil
-        state.demand -= .max(1)
-        state.pending.append(.value(buffered))
+        state.enqueue(.value(buffered))
     }
 
     private func drain(_ state: SubscriberState) {
-        let ownsDrain = lock.withLock {
-            guard state.isReady, !state.isCancelled, !state.isDraining else { return false }
-            state.isDraining = true
-            return true
+        guard lock.withLock({ state.beginDraining() }) else { return }
+        while let event = nextEvent(for: state) {
+            deliver(event, to: state)
         }
-        guard ownsDrain else { return }
+    }
 
-        while let event = lock.withLock({ () -> Event? in
-            guard !state.isCancelled, state.nextEvent < state.pending.count else {
-                state.pending.removeAll(keepingCapacity: true)
-                state.nextEvent = 0
-                state.isDraining = false
-                return nil
-            }
-            let event = state.pending[state.nextEvent]
-            state.nextEvent += 1
+    private func nextEvent(for state: SubscriberState) -> Event? {
+        lock.withLock {
+            let event = state.dequeue()
             if case .completion = event {
                 subscribers.removeAll { $0 === state }
-                state.isCancelled = true
+                state.cancel()
             }
             return event
-        }) {
-            switch event {
-            case let .value(value):
-                let additionalDemand = state.subscriber.receive(value)
-                lock.withLock {
-                    if !state.isCancelled, completion == nil {
-                        state.demand += additionalDemand
-                    }
+        }
+    }
+
+    private func deliver(_ event: Event, to state: SubscriberState) {
+        switch event {
+        case let .value(value):
+            let additionalDemand = state.subscriber.receive(value)
+            lock.withLock {
+                if !state.isCancelled, completion == nil {
+                    state.demand += additionalDemand
                 }
-            case let .completion(completion):
-                state.subscriber.receive(completion: completion)
             }
+        case let .completion(completion):
+            state.subscriber.receive(completion: completion)
         }
     }
 }

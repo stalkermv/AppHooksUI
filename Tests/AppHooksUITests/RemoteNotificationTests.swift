@@ -46,7 +46,7 @@ struct RemoteNotificationTests {
         let first = delegate.show { _ in .failed }
         let second = delegate.show { _ in .newData }
 
-        delegate.remoteNotificationHandlers.show(first) { _ in .failed }
+        delegate.remoteNotificationHandlers.activate(first) { _ in .failed }
 
         #expect(delegate.receive() == [.failed])
         withExtendedLifetime((first, second)) {}
@@ -133,7 +133,7 @@ private typealias Registration = HandlerRegistration<ApplicationDelegate.RemoteN
 private extension ApplicationDelegate {
     func show(_ handler: @escaping RemoteNotificationHandler) -> Registration {
         let registration = Registration()
-        remoteNotificationHandlers.show(registration, handler: handler)
+        remoteNotificationHandlers.activate(registration, handler: handler)
         return registration
     }
 

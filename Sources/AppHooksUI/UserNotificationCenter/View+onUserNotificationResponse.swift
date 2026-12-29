@@ -11,12 +11,12 @@ extension View {
     public func onUserNotificationResponse(
         perform action: @escaping @Sendable @MainActor (UNNotificationResponse) -> Void
     ) -> some View {
-        modifier(UserNotificationResponseViewModifier(action: action))
+        modifier(UserNotificationResponseModifier(action: action))
     }
 }
 
 @MainActor
-private struct UserNotificationResponseViewModifier: ViewModifier {
+private struct UserNotificationResponseModifier: ViewModifier {
     @EnvironmentObject private var appDelegate: ApplicationDelegate
     let action: @Sendable @MainActor (UNNotificationResponse) -> Void
 

@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- On macOS, `lastWindowCloseBehavior(_:)` targets the installed delegate even when another `ApplicationDelegate` is created.
+- Cycle diagnostics identify the full list of unresolved modules, including dependents blocked by a cycle.
+
 ## 2.0.0-beta.2 - 2026-12-28
 
 ### Added
@@ -43,7 +48,7 @@ All notable changes to this project are documented in this file.
 - `onReceiveRemoteNotification(_:)`: when several views handle pushes, the most recently shown one wins. With no handler, the package answers `.noData` instead of leaving the system waiting.
 - `userNotificationPresentationOptions(_:)` is active while its view is on screen, and the most recently shown view wins.
 - `.modules { }` stops the app when the module graph is invalid or a module throws. In 1.x the error was printed in debug builds and ignored.
-- Modules that do not depend on each other are configured in the order they are listed.
+- Modules with no dependencies enter the queue in registration order. When a module finishes resolving, its newly ready dependents join the back of the queue in registration order.
 - `ApplicationModule.configure(application:)` takes a `PlatformApplication`.
 - CI runs on Xcode 27.2, with tests on macOS and the iOS Simulator and a build of the example app.
 

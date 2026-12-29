@@ -11,7 +11,7 @@ final class RemoteNotificationProbeUITests: XCTestCase {
     func testNoMountedHandlerCompletesWithNoData() throws {
         let app = launchedApplication()
         let toggle = app.buttons["remoteTogglePrimary"]
-        try require(toggle)
+        try toggle.requireExistence()
         toggle.tap()
         try sendAndWait(app, result: "noData")
     }
@@ -21,9 +21,9 @@ final class RemoteNotificationProbeUITests: XCTestCase {
         let secondary = app.buttons["remoteToggleSecondary"]
         let tertiary = app.buttons["remoteToggleTertiary"]
         let primary = app.buttons["remoteTogglePrimary"]
-        try require(secondary)
-        try require(tertiary)
-        try require(primary)
+        try secondary.requireExistence()
+        try tertiary.requireExistence()
+        try primary.requireExistence()
 
         secondary.tap()
         try sendAndWait(app, result: "newData", handler: "secondary")
@@ -46,8 +46,8 @@ final class RemoteNotificationProbeUITests: XCTestCase {
         let app = launchedApplication()
         let secondary = app.buttons["remoteToggleSecondary"]
         let refresh = app.buttons["remoteRefreshSecondary"]
-        try require(secondary)
-        try require(refresh)
+        try secondary.requireExistence()
+        try refresh.requireExistence()
 
         secondary.tap()
         try sendAndWait(app, result: "newData", handler: "secondary")
@@ -63,18 +63,6 @@ final class RemoteNotificationProbeUITests: XCTestCase {
         return app
     }
 
-    private func waitForLabel(
-        _ label: String,
-        in element: XCUIElement,
-        timeout: TimeInterval = 10
-    ) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == %@", label),
-            object: element
-        )
-        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
-    }
-
     private func sendAndWait(
         _ app: XCUIApplication,
         result: String,
@@ -83,42 +71,23 @@ final class RemoteNotificationProbeUITests: XCTestCase {
         line: UInt = #line
     ) throws {
         let send = app.buttons["remoteSendNotification"]
-        try require(send, file: file, line: line)
-        let count = app.descendants(matching: .any)["remoteCompletionCount"]
-        try require(count, file: file, line: line)
-        let before = try XCTUnwrap(
-            Int(count.label),
-            "Completion count label is not an integer: \(count.label)",
-            file: file,
-            line: line
-        )
+        try send.requireExistence(file: file, line: line)
+        let count = app.element("remoteCompletionCount")
+        let before = try count.requiredInt(file: file, line: line)
 
         send.tap()
         XCTAssertTrue(
-            waitForLabel("\(before + 1)", in: count),
+            count.reachesLabel("\(before + 1)"),
             "Expected completion count to advance from \(before)",
             file: file,
             line: line
         )
-        let resultElement = app.descendants(matching: .any)["remoteCompletionResult"]
-        XCTAssertTrue(waitForLabel(result, in: resultElement), file: file, line: line)
+        let resultElement = app.element("remoteCompletionResult")
+        XCTAssertTrue(resultElement.reachesLabel(result), file: file, line: line)
         if let handler {
-            let handlerElement = app.descendants(matching: .any)["remoteHandler"]
-            XCTAssertTrue(waitForLabel(handler, in: handlerElement), file: file, line: line)
+            let handlerElement = app.element("remoteHandler")
+            XCTAssertTrue(handlerElement.reachesLabel(handler), file: file, line: line)
         }
-    }
-
-    private func require(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        _ = try XCTUnwrap(
-            element.waitForExistence(timeout: 10) ? element : nil,
-            "Required UI element is unavailable: \(element.identifier)",
-            file: file,
-            line: line
-        )
     }
 }
 #endif

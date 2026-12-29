@@ -19,23 +19,13 @@ struct DeviceTokenProbeView: View {
     @EnvironmentObject private var delegate: ApplicationDelegate
     @State private var primaryMounted = false
     @State private var secondaryMounted = false
-    @State private var primaryStage = "unmounted"
-    @State private var secondaryStage = "unmounted"
-    @State private var primaryCount = 0
-    @State private var secondaryCount = 0
-    @State private var primaryPayload = "none"
-    @State private var secondaryPayload = "none"
-    @State private var primaryError = "none"
-    @State private var secondaryError = "none"
-    @State private var primaryMainThread = "none"
-    @State private var secondaryMainThread = "none"
+    @State private var primary = DeviceTokenObservation()
+    @State private var secondary = DeviceTokenObservation()
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text("ready")
-                    .accessibilityLabel("ready")
-                    .accessibilityIdentifier("deviceTokenProbeReady")
+                ProbeValue("ready", id: "deviceTokenProbeReady")
                 Button("Toggle primary") { primaryMounted.toggle() }
                     .accessibilityIdentifier("deviceTokenTogglePrimary")
                 Button("Toggle secondary") { secondaryMounted.toggle() }
@@ -60,85 +50,13 @@ struct DeviceTokenProbeView: View {
                     sendToken(Data([0x40, 0x41]))
                 }
                 .accessibilityIdentifier("deviceTokenSendRemount")
-                Group {
-                    Text(primaryStage)
-                        .accessibilityLabel(primaryStage)
-                        .accessibilityIdentifier("deviceTokenPrimaryStage")
-                    Text("\(primaryCount)")
-                        .accessibilityLabel("\(primaryCount)")
-                        .accessibilityIdentifier("deviceTokenPrimaryCount")
-                    Text(primaryPayload)
-                        .accessibilityLabel(primaryPayload)
-                        .accessibilityIdentifier("deviceTokenPrimaryPayload")
-                    Text(primaryError)
-                        .accessibilityLabel(primaryError)
-                        .accessibilityIdentifier("deviceTokenPrimaryError")
-                    Text(primaryMainThread)
-                        .accessibilityLabel(primaryMainThread)
-                        .accessibilityIdentifier("deviceTokenPrimaryMainThread")
-                }
-                Group {
-                    Text(secondaryStage)
-                        .accessibilityLabel(secondaryStage)
-                        .accessibilityIdentifier("deviceTokenSecondaryStage")
-                    Text("\(secondaryCount)")
-                        .accessibilityLabel("\(secondaryCount)")
-                        .accessibilityIdentifier("deviceTokenSecondaryCount")
-                    Text(secondaryPayload)
-                        .accessibilityLabel(secondaryPayload)
-                        .accessibilityIdentifier("deviceTokenSecondaryPayload")
-                    Text(secondaryError)
-                        .accessibilityLabel(secondaryError)
-                        .accessibilityIdentifier("deviceTokenSecondaryError")
-                    Text(secondaryMainThread)
-                        .accessibilityLabel(secondaryMainThread)
-                        .accessibilityIdentifier("deviceTokenSecondaryMainThread")
-                }
+                DeviceTokenReadout(observation: primary, prefix: "deviceTokenPrimary")
+                DeviceTokenReadout(observation: secondary, prefix: "deviceTokenSecondary")
                 if primaryMounted {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .onRegisterDeviceToken { result in
-                            primaryCount += 1
-                            primaryMainThread = Thread.isMainThread ? "true" : "false"
-                            switch result {
-                            case let .success(token):
-                                primaryPayload = token.base64EncodedString()
-                                primaryError = "none"
-                            case let .failure(error):
-                                primaryPayload = "none"
-                                if let probeError = error as? DeviceTokenProbeError,
-                                   case let .registrationFailed(code) = probeError {
-                                    primaryError = "registrationFailed:\(code)"
-                                } else {
-                                    primaryError = "unexpected \(type(of: error)): \(error)"
-                                }
-                            }
-                        }
-                        .onAppear { primaryStage = "mounted" }
-                        .onDisappear { primaryStage = "unmounted" }
+                    DeviceTokenObserverView(observation: $primary)
                 }
                 if secondaryMounted {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .onRegisterDeviceToken { result in
-                            secondaryCount += 1
-                            secondaryMainThread = Thread.isMainThread ? "true" : "false"
-                            switch result {
-                            case let .success(token):
-                                secondaryPayload = token.base64EncodedString()
-                                secondaryError = "none"
-                            case let .failure(error):
-                                secondaryPayload = "none"
-                                if let probeError = error as? DeviceTokenProbeError,
-                                   case let .registrationFailed(code) = probeError {
-                                    secondaryError = "registrationFailed:\(code)"
-                                } else {
-                                    secondaryError = "unexpected \(type(of: error)): \(error)"
-                                }
-                            }
-                        }
-                        .onAppear { secondaryStage = "mounted" }
-                        .onDisappear { secondaryStage = "unmounted" }
+                    DeviceTokenObserverView(observation: $secondary)
                 }
             }
             .padding()
@@ -159,6 +77,53 @@ struct DeviceTokenProbeView: View {
             didFailToRegisterForRemoteNotificationsWithError:
                 DeviceTokenProbeError.registrationFailed(code: 17)
         )
+    }
+}
+
+private struct DeviceTokenObservation {
+    var stage = "unmounted"
+    var count = 0
+    var payload = "none"
+    var error = "none"
+    var mainThread = "none"
+
+    mutating func record(_ result: Result<Data, Error>) {
+        count += 1
+        mainThread = String(Thread.isMainThread)
+        switch result {
+        case let .success(token):
+            payload = token.base64EncodedString()
+            error = "none"
+        case let .failure(failure):
+            payload = "none"
+            error = (failure as? DeviceTokenProbeError)?.errorDescription
+                ?? "unexpected \(type(of: failure)): \(failure)"
+        }
+    }
+}
+
+private struct DeviceTokenObserverView: View {
+    @Binding var observation: DeviceTokenObservation
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .onRegisterDeviceToken { observation.record($0) }
+            .onAppear { observation.stage = "mounted" }
+            .onDisappear { observation.stage = "unmounted" }
+    }
+}
+
+private struct DeviceTokenReadout: View {
+    let observation: DeviceTokenObservation
+    let prefix: String
+
+    var body: some View {
+        ProbeValue(observation.stage, id: prefix + "Stage")
+        ProbeValue(String(observation.count), id: prefix + "Count")
+        ProbeValue(observation.payload, id: prefix + "Payload")
+        ProbeValue(observation.error, id: prefix + "Error")
+        ProbeValue(observation.mainThread, id: prefix + "MainThread")
     }
 }
 #endif

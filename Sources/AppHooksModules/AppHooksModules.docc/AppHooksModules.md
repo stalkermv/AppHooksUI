@@ -45,7 +45,7 @@ let bootstrap = ApplicationModuleBootstrap(modules: [AnalyticsModule(), PushModu
 try bootstrap.configure(application: PlatformApplication.shared)
 ```
 
-To check a graph without configuring anything, call ``ApplicationModuleResolver/resolve()``. Modules that do not depend on each other keep the order you listed them in.
+To check a graph without configuring anything, call ``ApplicationModuleResolver/resolve()``. Modules with no dependencies enter the queue in registration order. When a module finishes resolving, its newly ready dependents join the back of the queue in registration order.
 
 SwiftUI can create scene values more than once, so write ``ApplicationModule/configure(application:)`` so that running it again is harmless.
 

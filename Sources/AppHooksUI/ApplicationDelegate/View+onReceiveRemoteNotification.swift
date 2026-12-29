@@ -15,12 +15,12 @@ extension View {
     public func onReceiveRemoteNotification(
         _ handler: @escaping @MainActor (PushNotification) -> RemoteNotificationResult
     ) -> some View {
-        modifier(ReceiveRemoteNotificationViewModifier(handler: handler))
+        modifier(RemoteNotificationModifier(handler: handler))
     }
 }
 
 @MainActor
-private struct ReceiveRemoteNotificationViewModifier: ViewModifier {
+private struct RemoteNotificationModifier: ViewModifier {
     @EnvironmentObject private var appDelegate: ApplicationDelegate
     @State private var registration = HandlerRegistration<ApplicationDelegate.RemoteNotificationHandler>()
 
@@ -30,7 +30,7 @@ private struct ReceiveRemoteNotificationViewModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                appDelegate.remoteNotificationHandlers.show(registration, handler: handler)
+                appDelegate.remoteNotificationHandlers.activate(registration, handler: handler)
             }
             .onChange(of: handlerRevision) {
                 appDelegate.remoteNotificationHandlers.update(registration, handler: handler)

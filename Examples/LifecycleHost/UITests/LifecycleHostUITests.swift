@@ -5,24 +5,21 @@ final class LifecycleHostUITests: XCTestCase {
     func testNativeEnvironmentAndLifecycle() throws {
         let app = XCUIApplication()
         try launch(app)
-        let phase = app.descendants(matching: .any)["applicationPhase"]
-        try require(phase)
-        try waitForLabel("active", element: phase)
-        try waitForLabel(
-            "mounted", element: app.descendants(matching: .any)["initialStage"]
-        )
-        let delegateLabel = try requiredLabel(
-            app.descendants(matching: .any)["delegateReady"]
-        )
+        let phase = app.element("applicationPhase")
+        try phase.requireExistence()
+        #if os(macOS)
+        try requireInputReady(app)
+        #endif
+        try phase.waitForLabel("active", timeout: 10)
+        try app.element("initialStage").waitForLabel("mounted", timeout: 10)
+        let delegateLabel = try app.element("delegateReady").requiredLabel()
         XCTAssertTrue(delegateLabel.contains("ApplicationDelegate"), delegateLabel)
-        try waitForLabel(
-            "installed", element: app.descendants(matching: .any)["notificationDelegateReady"]
-        )
+        try app.element("notificationDelegateReady").waitForLabel("installed", timeout: 10)
 
         #if os(iOS)
         XCUIDevice.shared.press(.home)
         try waitForAnyLabel(["inactive", "background"], element: phase)
-        try waitForLabel("background", element: phase)
+        try phase.waitForLabel("background", timeout: 10)
         #else
         app.typeKey("h", modifierFlags: .command)
         XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
@@ -30,8 +27,8 @@ final class LifecycleHostUITests: XCTestCase {
         try waitForAnyLabel(["inactive", "background"], element: phase)
         #endif
         app.activate()
-        try waitForLabel("active", element: phase)
-        let history = try requiredLabel(app.descendants(matching: .any)["phaseHistory"])
+        try phase.waitForLabel("active", timeout: 10)
+        let history = try app.element("phaseHistory").requiredLabel()
         XCTAssertTrue(history.contains("inactive"), history)
         #if os(iOS)
         XCTAssertTrue(history.contains("background"), history)
@@ -41,37 +38,22 @@ final class LifecycleHostUITests: XCTestCase {
     func testInitialDeliveryOnRemount() throws {
         let app = XCUIApplication()
         try launch(app)
-        let phase = app.descendants(matching: .any)["applicationPhase"]
-        try require(phase)
+        let phase = app.element("applicationPhase")
+        try phase.requireExistence()
         #if os(macOS)
         try requireInputReady(app)
         #endif
-        try waitForLabel("active", element: phase)
-        try waitForLabel(
-            "mounted", element: app.descendants(matching: .any)["initialStage"]
-        )
-        let count = app.descendants(matching: .any)["initialCount"]
-        let before = try XCTUnwrap(
-            Int(try requiredLabel(count)),
-            "Initial delivery count is not an integer",
-            file: #filePath,
-            line: #line
-        )
-        let historyBefore = try requiredLabel(
-            app.descendants(matching: .any)["phaseHistory"]
-        )
+        try phase.waitForLabel("active", timeout: 10)
+        try app.element("initialStage").waitForLabel("mounted", timeout: 10)
+        let count = app.element("initialCount")
+        let before = try count.requiredInt()
+        let historyBefore = try app.element("phaseHistory").requiredLabel()
         try toggleHandler(app)
-        try waitForLabel(
-            "unmounted", element: app.descendants(matching: .any)["initialStage"]
-        )
+        try app.element("initialStage").waitForLabel("unmounted", timeout: 10)
         try toggleHandler(app)
-        try waitForLabel(
-            "mounted", element: app.descendants(matching: .any)["initialStage"]
-        )
-        try waitForLabel("\(before + 1)", element: count)
-        let historyAfter = try requiredLabel(
-            app.descendants(matching: .any)["phaseHistory"]
-        )
+        try app.element("initialStage").waitForLabel("mounted", timeout: 10)
+        try count.waitForLabel("\(before + 1)", timeout: 10)
+        let historyAfter = try app.element("phaseHistory").requiredLabel()
         XCTAssertEqual(historyAfter, historyBefore)
     }
 
@@ -132,11 +114,11 @@ final class LifecycleHostUITests: XCTestCase {
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         #if os(macOS)
-        if !app.descendants(matching: .any)["applicationPhase"].waitForExistence(timeout: 3) {
+        if !app.element("applicationPhase").waitForExistence(timeout: 3) {
             app.typeKey("n", modifierFlags: .command)
         }
         #endif
-        try require(app.descendants(matching: .any)["applicationPhase"])
+        try app.element("applicationPhase").requireExistence()
     }
 
     #if os(iOS)
@@ -144,10 +126,10 @@ final class LifecycleHostUITests: XCTestCase {
         let app = XCUIApplication()
         try launch(app)
         try sendNotification(in: app)
-        try waitForLabel("shown", element: app.descendants(matching: .any)["presentationResult"])
+        try app.element("presentationResult").waitForLabel("shown", timeout: 10)
         app.buttons["togglePresentation"].tap()
         try sendNotification(in: app)
-        try waitForLabel("hidden", element: app.descendants(matching: .any)["presentationResult"])
+        try app.element("presentationResult").waitForLabel("hidden", timeout: 10)
     }
 
     func testNotificationResponseReachesMountedView() throws {
@@ -156,13 +138,13 @@ final class LifecycleHostUITests: XCTestCase {
         try sendNotification(in: app)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let banner = springboard.staticTexts["AppHooksUI verification"].firstMatch
-        try require(banner)
+        try banner.requireExistence()
         banner.tap()
-        try waitForLabel("1", element: app.descendants(matching: .any)["responseCount"])
+        try app.element("responseCount").waitForLabel("1", timeout: 10)
     }
 
     private func sendNotification(in app: XCUIApplication) throws {
-        try require(app.buttons["sendNotification"])
+        try app.buttons["sendNotification"].requireExistence()
         app.buttons["sendNotification"].tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons["Allow"]
@@ -170,31 +152,13 @@ final class LifecycleHostUITests: XCTestCase {
     }
     #endif
 
-    private func waitForLabel(
-        _ label: String,
-        element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        try require(element, file: file, line: line)
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in element.label == label }, object: nil
-        )
-        _ = try XCTUnwrap(
-            XCTWaiter.wait(for: [expectation], timeout: 10) == .completed ? true : nil,
-            "Timed out waiting for label '\(label)'; observed '\(element.label)'",
-            file: file,
-            line: line
-        )
-    }
-
     private func waitForAnyLabel(
         _ labels: [String],
         element: XCUIElement,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        try require(element, file: file, line: line)
+        try element.requireExistence(file: file, line: line)
         let predicate = NSPredicate(
             block: { _, _ in labels.contains(element.label) }
         )
@@ -225,31 +189,4 @@ final class LifecycleHostUITests: XCTestCase {
         )
     }
     #endif
-
-    private func requiredLabel(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> String {
-        try require(element, file: file, line: line)
-        return try XCTUnwrap(
-            element.label.isEmpty ? nil : element.label,
-            "Required UI element has an empty accessibility label: \(element.identifier)",
-            file: file,
-            line: line
-        )
-    }
-
-    private func require(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        _ = try XCTUnwrap(
-            element.waitForExistence(timeout: 10) ? element : nil,
-            "Required UI element is unavailable: \(element.identifier)",
-            file: file,
-            line: line
-        )
-    }
 }

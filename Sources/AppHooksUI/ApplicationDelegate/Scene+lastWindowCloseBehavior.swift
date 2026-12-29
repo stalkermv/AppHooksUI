@@ -24,7 +24,7 @@ private struct LastWindowCloseBehaviorScene<Content: Scene>: Scene {
 
     init(content: Content, behavior: LastWindowCloseBehavior) {
         self.content = content
-        guard let delegate = ApplicationDelegate.active else {
+        guard let delegate = ApplicationDelegate.installed else {
             preconditionFailure(
                 "AppHooksUI.lastWindowCloseBehavior(_:) requires @NSApplicationDelegateAdaptor(ApplicationDelegate.self) on your App."
             )

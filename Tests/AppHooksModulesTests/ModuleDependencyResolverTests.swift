@@ -84,6 +84,34 @@ struct ModuleDependencyResolverTests {
     }
 
     @Test
+    func newlyReadyModulesFollowAlreadyQueuedModules() throws {
+        let resolver = ApplicationModuleResolver(modules: [
+            AnalyticsModule(), LoggingModule(), IndependentA()
+        ])
+
+        let keys = try resolver.resolve().map(\.key)
+        #expect(keys == [AnalyticsModule.key, IndependentA.identifier, LoggingModule.key])
+    }
+
+    @Test
+    func cycleDiagnosticIdentifiesAllUnresolvedModulesInInputOrder() {
+        struct BlockedModule: ApplicationModule {
+            let dependencies = [FirstModule.key]
+            func configure(application: PlatformApplication) throws {}
+        }
+
+        let resolver = ApplicationModuleResolver(modules: [
+            BlockedModule(), FirstModule(), AnalyticsModule(), SecondModule()
+        ])
+        let unresolved = [BlockedModule.key, FirstModule.key, SecondModule.key]
+        let error = ApplicationModuleResolutionError.cyclicDependency(unresolved)
+
+        #expect(throws: error) { try resolver.resolve() }
+        let names = unresolved.map(\.value).joined(separator: ", ")
+        #expect(error.description == "Dependency cycle detected. Unresolved modules: [\(names)].")
+    }
+
+    @Test
     func throwsForDuplicateModuleKey() {
         let resolver = ApplicationModuleResolver(modules: [DuplicateModule(), DuplicateModule()])
 
@@ -129,14 +157,13 @@ struct ModuleDependencyResolverTests {
     @Test
     @MainActor
     func bootstrapConfiguresModulesInResolvedOrder() throws {
-        let recorder = ConfigurationRecorder()
-        let modules: [ApplicationModule] = [
-            BootstrapSecond(recorder: recorder),
-            BootstrapFirst(recorder: recorder)
-        ]
+        let recorder = ModuleConfigurationRecorder()
+        let first = RecordedModule("first", recorder: recorder)
+        let second = RecordedModule("second", recorder: recorder, dependencies: [first.key])
+        let bootstrap = ApplicationModuleBootstrap(modules: [second, first])
 
-        try ApplicationModuleBootstrap(modules: modules).configure(application: PlatformApplication.shared)
-        #expect(recorder.events == [BootstrapFirst.key.value, BootstrapSecond.key.value])
+        try bootstrap.configure(application: PlatformApplication.shared)
+        #expect(recorder.events == ["first", "second"])
     }
 
     @Test

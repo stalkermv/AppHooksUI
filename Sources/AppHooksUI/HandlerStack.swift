@@ -18,7 +18,7 @@ struct HandlerStack<Handler> {
     private var entries: [Entry] = []
 
     /// Sets the handler and gives its registration the highest precedence.
-    mutating func show(_ registration: HandlerRegistration<Handler>, handler: Handler) {
+    mutating func activate(_ registration: HandlerRegistration<Handler>, handler: Handler) {
         registration.handler = handler
         entries.removeAll { $0.registration == nil || $0.registration === registration }
         entries.append(Entry(registration: registration))
@@ -29,7 +29,7 @@ struct HandlerStack<Handler> {
         registration.handler = handler
     }
 
-    var current: Handler? {
+    var currentHandler: Handler? {
         entries.reversed().lazy.compactMap { $0.registration?.handler }.first
     }
 }

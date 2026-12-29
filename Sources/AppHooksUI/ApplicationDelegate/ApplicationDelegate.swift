@@ -32,7 +32,14 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
 
     var remoteNotificationHandlers = HandlerStack<RemoteNotificationHandler>()
     #elseif os(macOS)
-    static weak var active: ApplicationDelegate?
+    /// SwiftUI installs a forwarding delegate before it evaluates App.body.
+    /// Resolve the recipient of a callback we always implement, even in automatic mode.
+    static var installed: ApplicationDelegate? {
+        let delegate = NSApplication.shared.delegate
+        if let installed = delegate as? ApplicationDelegate { return installed }
+        let launch = #selector(NSApplicationDelegate.applicationWillFinishLaunching(_:))
+        return (delegate as? NSObject)?.forwardingTarget(for: launch) as? ApplicationDelegate
+    }
 
     private let lastWindowCloseBehaviorLock = OSAllocatedUnfairLock(
         initialState: LastWindowCloseBehavior.automatic
@@ -43,13 +50,6 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
         set { lastWindowCloseBehaviorLock.withLock { $0 = newValue } }
     }
     #endif
-
-    public override init() {
-        super.init()
-        #if os(macOS)
-        Self.active = self
-        #endif
-    }
 
     #if os(iOS)
     public func application(
@@ -87,7 +87,7 @@ public final class ApplicationDelegate: AppDelegateBase, ObservableObject {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        let result = remoteNotificationHandlers.current?(
+        let result = remoteNotificationHandlers.currentHandler?(
             PushNotification(userInfo: userInfo)
         ) ?? .noData
         completionHandler(result)

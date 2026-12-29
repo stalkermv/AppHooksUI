@@ -3,16 +3,23 @@ import AppHooksModules
 struct BootstrapFailure: Error {}
 
 @MainActor
-final class BootstrapRecorder {
+final class ModuleConfigurationRecorder {
     var events: [String] = []
 }
 
 struct RecordedModule: ApplicationModule {
     let key: ApplicationModuleKey
-    let recorder: BootstrapRecorder
+    let recorder: ModuleConfigurationRecorder
+    let dependencies: [ApplicationModuleKey]
     let fails: Bool
 
-    init(_ key: String, recorder: BootstrapRecorder, fails: Bool = false) {
+    init(
+        _ key: String,
+        recorder: ModuleConfigurationRecorder,
+        dependencies: [ApplicationModuleKey] = [],
+        fails: Bool = false
+    ) {
+        self.dependencies = dependencies
         self.key = ApplicationModuleKey(value: key)
         self.recorder = recorder
         self.fails = fails
@@ -41,38 +48,4 @@ final class ChangingMetadataModule: ApplicationModule {
     }
 
     func configure(application: PlatformApplication) throws {}
-}
-
-@MainActor
-final class ConfigurationRecorder {
-    var events: [String] = []
-}
-
-final class BootstrapFirst: ApplicationModule {
-    static let key = ApplicationModuleKey(value: "bootstrap.first")
-    let recorder: ConfigurationRecorder
-
-    init(recorder: ConfigurationRecorder) {
-        self.recorder = recorder
-    }
-
-    @MainActor
-    func configure(application: PlatformApplication) throws {
-        recorder.events.append(Self.key.value)
-    }
-}
-
-final class BootstrapSecond: ApplicationModule {
-    static let key = ApplicationModuleKey(value: "bootstrap.second")
-    let dependencies = [BootstrapFirst.key]
-    let recorder: ConfigurationRecorder
-
-    init(recorder: ConfigurationRecorder) {
-        self.recorder = recorder
-    }
-
-    @MainActor
-    func configure(application: PlatformApplication) throws {
-        recorder.events.append(Self.key.value)
-    }
 }

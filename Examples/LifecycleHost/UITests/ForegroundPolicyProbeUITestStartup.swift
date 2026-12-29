@@ -24,8 +24,8 @@ extension XCUIApplication {
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons["Allow"]
-        let authorization = app.descendants(matching: .any)["foregroundProbeAuthorization"]
-        let status = app.descendants(matching: .any)["foregroundProbeStatus"]
+        let authorization = app.element("foregroundProbeAuthorization")
+        let status = app.element("foregroundProbeStatus")
         var allowPolls = 0
         var allowTaps = 0
         var allowWasVisible = false

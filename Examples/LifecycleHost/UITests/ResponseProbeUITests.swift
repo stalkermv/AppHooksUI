@@ -15,9 +15,9 @@ private enum ResponseProbeStartupError: LocalizedError {
 final class ResponseProbeUITests: XCTestCase {
     func testPublicResponseReplayConsumers() throws {
         let app = try launchedApplication()
-        try waitForLabel("mounted", in: app.element("responseCaptureStage"))
-        try waitForLabel("unmounted", in: app.element("responsePrimaryStage"))
-        try waitForLabel("unmounted", in: app.element("responseSecondaryStage"))
+        try app.element("responseCaptureStage").waitForLabel("mounted")
+        try app.element("responsePrimaryStage").waitForLabel("unmounted")
+        try app.element("responseSecondaryStage").waitForLabel("unmounted")
 
         let first = try scheduleAndCapture(app, expectedCaptureCount: 1)
         let second = try scheduleAndCapture(app, expectedCaptureCount: 2)
@@ -27,7 +27,7 @@ final class ResponseProbeUITests: XCTestCase {
         XCTAssertNotEqual(first, third)
 
         app.buttons["responseToggleCapture"].tap()
-        try waitForLabel("unmounted", in: app.element("responseCaptureStage"))
+        try app.element("responseCaptureStage").waitForLabel("unmounted")
 
         try replayAndWait(
             app, button: "responseReplayR1", acknowledgementCount: 1,
@@ -39,21 +39,21 @@ final class ResponseProbeUITests: XCTestCase {
         )
 
         app.buttons["responseTogglePrimary"].tap()
-        try waitForLabel("mounted", in: app.element("responsePrimaryStage"))
-        try waitForLabel("1", in: app.element("responsePrimaryCount"))
-        try waitForLabel(second, in: app.element("responsePrimaryRequestID"))
-        try waitForLabel("true", in: app.element("responsePrimaryMainThread"))
+        try app.element("responsePrimaryStage").waitForLabel("mounted")
+        try app.element("responsePrimaryCount").waitForLabel("1")
+        try app.element("responsePrimaryRequestID").waitForLabel(second)
+        try app.element("responsePrimaryMainThread").waitForLabel("true")
 
         app.buttons["responseToggleSecondary"].tap()
-        try waitForLabel("mounted", in: app.element("responseSecondaryStage"))
+        try app.element("responseSecondaryStage").waitForLabel("mounted")
         try replayAndWait(
             app, button: "responseReplayR1", acknowledgementCount: 3,
             requestID: first, consumerCount: 3, primaryCount: 2, secondaryCount: 1
         )
 
         app.buttons["responseTogglePrimary"].tap()
-        try waitForLabel("unmounted", in: app.element("responsePrimaryStage"))
-        try waitForLabel("mounted", in: app.element("responseSecondaryStage"))
+        try app.element("responsePrimaryStage").waitForLabel("unmounted")
+        try app.element("responseSecondaryStage").waitForLabel("mounted")
         try replayAndWait(
             app, button: "responseReplayR2", acknowledgementCount: 4,
             requestID: second, consumerCount: 4, primaryCount: 2, secondaryCount: 2,
@@ -61,8 +61,8 @@ final class ResponseProbeUITests: XCTestCase {
         )
 
         app.buttons["responseTogglePrimary"].tap()
-        try waitForLabel("mounted", in: app.element("responsePrimaryStage"))
-        try waitForLabel("mounted", in: app.element("responseSecondaryStage"))
+        try app.element("responsePrimaryStage").waitForLabel("mounted")
+        try app.element("responseSecondaryStage").waitForLabel("mounted")
         try replayAndWait(
             app, button: "responseReplayR3", acknowledgementCount: 5,
             requestID: third, consumerCount: 6, primaryCount: 3, secondaryCount: 3
@@ -104,8 +104,8 @@ final class ResponseProbeUITests: XCTestCase {
                     + "at \(String(describing: file)):\(line)"
             )
         }
-        try require(app.element("responseReady"), file: file, line: line)
-        try waitForLabel("installed", in: app.element("responseDelegateReady"), file: file, line: line)
+        try app.element("responseReady").requireExistence(file: file, line: line)
+        try app.element("responseDelegateReady").waitForLabel("installed", file: file, line: line)
         return app
     }
 
@@ -116,29 +116,21 @@ final class ResponseProbeUITests: XCTestCase {
         line: UInt = #line
     ) throws -> String {
         let schedule = app.buttons["responseScheduleNotification"]
-        try require(schedule, file: file, line: line)
+        try schedule.requireExistence(file: file, line: line)
         schedule.tap()
-        let scheduledID = try requiredLabel(
-            app.element("responseScheduledRequestID"), file: file, line: line
-        )
+        let scheduledID = try app.element("responseScheduledRequestID").requiredLabel(file: file, line: line)
         XCTAssertNotEqual(scheduledID, "none", file: file, line: line)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let banner = springboard.staticTexts[scheduledID].firstMatch
-        try require(banner, timeout: 30, file: file, line: line)
+        try banner.requireExistence(timeout: 30, file: file, line: line)
         banner.tap()
-        try waitForLabel(
-            "\(expectedCaptureCount)", in: app.element("responseCaptureCount"),
-            file: file, line: line
-        )
-        let capturedID = try requiredLabel(
-            app.element("responseCaptureRequestID"), file: file, line: line
-        )
+        try app.element("responseCaptureCount")
+            .waitForLabel("\(expectedCaptureCount)", file: file, line: line)
+        let capturedID = try app.element("responseCaptureRequestID").requiredLabel(file: file, line: line)
         XCTAssertEqual(capturedID, scheduledID, file: file, line: line)
-        try waitForLabel(
-            UNNotificationDefaultActionIdentifier,
-            in: app.element("responseCaptureAction"), file: file, line: line
-        )
-        try waitForLabel("true", in: app.element("responseCaptureMainThread"), file: file, line: line)
+        try app.element("responseCaptureAction")
+            .waitForLabel(UNNotificationDefaultActionIdentifier, file: file, line: line)
+        try app.element("responseCaptureMainThread").waitForLabel("true", file: file, line: line)
         return capturedID
     }
 
@@ -155,8 +147,8 @@ final class ResponseProbeUITests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let beforeActions = try requiredInt(app.element("responseConsumerReceiptCount"), file: file, line: line)
-        try require(app.buttons[button], file: file, line: line)
+        let beforeActions = try app.element("responseConsumerReceiptCount").requiredInt(file: file, line: line)
+        try app.buttons[button].requireExistence(file: file, line: line)
         app.buttons[button].tap()
         try assertAcknowledgement(
             app,
@@ -166,41 +158,24 @@ final class ResponseProbeUITests: XCTestCase {
             file: file, line: line
         )
         if let consumerCount {
-            try waitForLabel(
-                "\(consumerCount)", in: app.element("responseConsumerReceiptCount"),
-                file: file, line: line
-            )
+            try app.element("responseConsumerReceiptCount").waitForLabel("\(consumerCount)", file: file, line: line)
         }
         if let primaryCount {
-            try waitForLabel(
-                "\(primaryCount)", in: app.element("responsePrimaryCount"),
-                file: file, line: line
-            )
-            try waitForLabel(
-                primaryRequestID ?? requestID,
-                in: app.element("responsePrimaryRequestID"), file: file, line: line
-            )
-            try waitForLabel("true", in: app.element("responsePrimaryMainThread"), file: file, line: line)
+            try app.element("responsePrimaryCount").waitForLabel("\(primaryCount)", file: file, line: line)
+            try app.element("responsePrimaryRequestID")
+                .waitForLabel(primaryRequestID ?? requestID, file: file, line: line)
+            try app.element("responsePrimaryMainThread").waitForLabel("true", file: file, line: line)
         }
         if let secondaryCount {
-            try waitForLabel(
-                "\(secondaryCount)", in: app.element("responseSecondaryCount"),
-                file: file, line: line
-            )
+            try app.element("responseSecondaryCount").waitForLabel("\(secondaryCount)", file: file, line: line)
             if secondaryCount > 0 {
-                try waitForLabel(
-                    secondaryRequestID ?? requestID,
-                    in: app.element("responseSecondaryRequestID"), file: file, line: line
-                )
-                try waitForLabel(
-                    "true", in: app.element("responseSecondaryMainThread"), file: file, line: line
-                )
+                try app.element("responseSecondaryRequestID")
+                    .waitForLabel(secondaryRequestID ?? requestID, file: file, line: line)
+                try app.element("responseSecondaryMainThread").waitForLabel("true", file: file, line: line)
             }
         }
-        try waitForLabel(
-            "\(acknowledgementCount)", in: app.element("responseAckObservedCount"),
-            file: file, line: line
-        )
+        try app.element("responseAckObservedCount")
+            .waitForLabel("\(acknowledgementCount)", file: file, line: line)
     }
 }
 
@@ -213,85 +188,18 @@ extension ResponseProbeUITests {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        try waitForLabel(
-            "\(acknowledgementCount)", in: app.element("responseAckReturnCount"),
-            file: file, line: line
-        )
-        try waitForLabel(requestID, in: app.element("responseAckRequestID"), file: file, line: line)
-        try waitForLabel(
-            UNNotificationDefaultActionIdentifier,
-            in: app.element("responseAckAction"), file: file, line: line
-        )
-        try waitForLabel("true", in: app.element("responseAckMainThread"), file: file, line: line)
-        let atReturn = try requiredInt(app.element("responseActionsAtReturn"), file: file, line: line)
+        try app.element("responseAckReturnCount")
+            .waitForLabel("\(acknowledgementCount)", file: file, line: line)
+        try app.element("responseAckRequestID").waitForLabel(requestID, file: file, line: line)
+        try app.element("responseAckAction")
+            .waitForLabel(UNNotificationDefaultActionIdentifier, file: file, line: line)
+        try app.element("responseAckMainThread").waitForLabel("true", file: file, line: line)
+        let atReturn = try app.element("responseActionsAtReturn").requiredInt(file: file, line: line)
         XCTAssertEqual(
-            try requiredInt(app.element("responseActionsBeforeReturn"), file: file, line: line),
+            try app.element("responseActionsBeforeReturn").requiredInt(file: file, line: line),
             atReturn, file: file, line: line
         )
         XCTAssertEqual(atReturn, consumerActionsBeforeReturn, file: file, line: line)
-    }
-
-    private func waitForLabel(
-        _ label: String,
-        in element: XCUIElement,
-        timeout: TimeInterval = 20,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        try require(element, file: file, line: line)
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == %@", label), object: element
-        )
-        _ = try XCTUnwrap(
-            XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed ? true : nil,
-            "Timed out waiting for '\(label)'; observed '\(element.label)'",
-            file: file, line: line
-        )
-    }
-
-    private func requiredLabel(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> String {
-        try require(element, file: file, line: line)
-        return try XCTUnwrap(
-            element.label.isEmpty ? nil : element.label,
-            "Required UI element has an empty label: \(element.identifier)",
-            file: file, line: line
-        )
-    }
-
-    private func requiredInt(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws -> Int {
-        return try XCTUnwrap(
-            Int(try requiredLabel(element, file: file, line: line)),
-            "Expected integer label from \(element.identifier)",
-            file: file, line: line
-        )
-    }
-
-    private func require(
-        _ element: XCUIElement,
-        timeout: TimeInterval = 10,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        _ = try XCTUnwrap(
-            element.waitForExistence(timeout: timeout) ? element : nil,
-            "Required UI element is unavailable: \(element.identifier)",
-            file: file, line: line
-        )
-    }
-}
-
-@MainActor
-private extension XCUIApplication {
-    func element(_ identifier: String) -> XCUIElement {
-        descendants(matching: .any)[identifier]
     }
 }
 #endif

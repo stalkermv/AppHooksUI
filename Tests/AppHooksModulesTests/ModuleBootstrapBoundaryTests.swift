@@ -6,7 +6,7 @@ struct ModuleBootstrapBoundaryTests {
     @Test
     @MainActor
     func configurationFailureStopsLaterModulesWithoutRollingBackEarlierOnes() {
-        let recorder = BootstrapRecorder()
+        let recorder = ModuleConfigurationRecorder()
         let first = RecordedModule("first", recorder: recorder)
         let failing = RecordedModule("failing", recorder: recorder, fails: true)
         let last = RecordedModule("last", recorder: recorder)
@@ -20,7 +20,7 @@ struct ModuleBootstrapBoundaryTests {
     @Test
     @MainActor
     func bootstrapIsRepeatableRatherThanImplicitlyOnceOnly() throws {
-        let recorder = BootstrapRecorder()
+        let recorder = ModuleConfigurationRecorder()
         let bootstrap = ApplicationModuleBootstrap(modules: [RecordedModule("first", recorder: recorder)])
         try bootstrap.configure(application: PlatformApplication.shared)
         try bootstrap.configure(application: PlatformApplication.shared)

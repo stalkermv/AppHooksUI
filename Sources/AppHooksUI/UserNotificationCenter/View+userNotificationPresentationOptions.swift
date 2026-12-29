@@ -12,7 +12,7 @@ extension View {
     public func userNotificationPresentationOptions(
         _ presentationOptions: @escaping @Sendable (UNNotification) async -> UNNotificationPresentationOptions
     ) -> some View {
-        modifier(PresentUserNotificationViewModifier(presentationOptions))
+        modifier(NotificationPresentationModifier(presentationOptions))
     }
 
     /// Registers a fixed foreground-notification presentation policy for the
@@ -21,12 +21,12 @@ extension View {
     public func userNotificationPresentationOptions(
         _ options: UNNotificationPresentationOptions
     ) -> some View {
-        modifier(PresentUserNotificationViewModifier { _ in options })
+        modifier(NotificationPresentationModifier { _ in options })
     }
 }
 
 @MainActor
-private struct PresentUserNotificationViewModifier: ViewModifier {
+private struct NotificationPresentationModifier: ViewModifier {
     @EnvironmentObject private var delegate: ApplicationDelegate
     @State private var registration = HandlerRegistration<UserNotificationCenter.PresentationHandler>()
 
@@ -40,7 +40,7 @@ private struct PresentUserNotificationViewModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                delegate.userNotificationCenter.showPresentationHandler(registration, presentationOptions)
+                delegate.userNotificationCenter.activatePresentationHandler(registration, presentationOptions)
             }
             .onChange(of: policyRevision) {
                 delegate.userNotificationCenter.updatePresentationHandler(registration, presentationOptions)

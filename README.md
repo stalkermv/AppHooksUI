@@ -229,12 +229,14 @@ final class AnalyticsModule: ApplicationModule {
 
 ### Ordering and errors
 
-Modules without dependencies on each other keep the order you listed them in. The resolver reports a bad setup with `ApplicationModuleResolutionError`:
+Modules with no dependencies enter the queue in registration order. When a module finishes resolving, its newly ready dependents join the back of the queue in registration order. For example, if you list `A, B, C` and only `B` depends on `A`, the order is `A, C, B`.
+
+The resolver reports a bad setup with `ApplicationModuleResolutionError`:
 
 - `.duplicateModule`: two modules have the same key.
 - `.missingDependency`: a module depends on a key that is not registered.
 - `.duplicateDependency`: a module lists the same dependency twice.
-- `.cyclicDependency`: modules depend on each other in a loop.
+- `.cyclicDependency`: a cycle prevents resolution. The keys include both cycle members and modules blocked by them, in registration order.
 
 `.modules { }` cannot return an error, so any of these (or an error thrown by a module) stops the app. If you want to handle failures yourself, configure the modules directly:
 

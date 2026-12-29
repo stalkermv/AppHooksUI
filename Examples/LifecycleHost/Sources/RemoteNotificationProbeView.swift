@@ -17,15 +17,9 @@ struct RemoteNotificationProbeView: View {
         let currentSecondaryResult = secondaryResult
 
         VStack(spacing: 8) {
-            Text(completionResult)
-                .accessibilityLabel(completionResult)
-                .accessibilityIdentifier("remoteCompletionResult")
-            Text("\(completionCount)")
-                .accessibilityLabel("\(completionCount)")
-                .accessibilityIdentifier("remoteCompletionCount")
-            Text(handledBy)
-                .accessibilityLabel(handledBy)
-                .accessibilityIdentifier("remoteHandler")
+            ProbeValue(completionResult, id: "remoteCompletionResult")
+            ProbeValue("\(completionCount)", id: "remoteCompletionCount")
+            ProbeValue(handledBy, id: "remoteHandler")
             Button("Toggle primary") { primaryMounted.toggle() }
                 .accessibilityIdentifier("remoteTogglePrimary")
             Button("Toggle secondary") { secondaryMounted.toggle() }

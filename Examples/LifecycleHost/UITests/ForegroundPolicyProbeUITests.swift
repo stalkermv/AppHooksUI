@@ -111,14 +111,10 @@ final class ForegroundPolicyProbeUITests: XCTestCase {
         app.buttons["foregroundReplayLatest"].tap()
 
         XCTAssertTrue(
-            waitForLabel(
-                "2", in: app.descendants(matching: .any)["foregroundInvocationCount"]
-            )
+            app.element("foregroundInvocationCount").reachesLabel("2")
         )
         XCTAssertTrue(
-            waitForLabel(
-                "1", in: app.descendants(matching: .any)["foregroundInFlightStartCount"]
-            )
+            app.element("foregroundInFlightStartCount").reachesLabel("1")
         )
 
         app.buttons["foregroundRefreshInFlight"].tap()
@@ -150,14 +146,10 @@ final class ForegroundPolicyProbeUITests: XCTestCase {
         app.buttons["foregroundReplayLatest"].tap()
 
         XCTAssertTrue(
-            waitForLabel(
-                "2", in: app.descendants(matching: .any)["foregroundInvocationCount"]
-            )
+            app.element("foregroundInvocationCount").reachesLabel("2")
         )
         XCTAssertTrue(
-            waitForLabel(
-                "1", in: app.descendants(matching: .any)["foregroundInFlightStartCount"]
-            )
+            app.element("foregroundInFlightStartCount").reachesLabel("1")
         )
 
         app.buttons["foregroundToggleInFlight"].tap()
@@ -188,18 +180,18 @@ final class ForegroundPolicyProbeUITests: XCTestCase {
         line: UInt = #line
     ) -> String {
         app.buttons["foregroundSendNotification"].tap()
-        let count = app.descendants(matching: .any)["foregroundInvocationCount"]
+        let count = app.element("foregroundInvocationCount")
         XCTAssertTrue(
-            waitForLabel("\(invocationCount)", in: count, timeout: 20),
+            count.reachesLabel("\(invocationCount)", timeout: 20),
             file: file,
             line: line
         )
-        let selected = app.descendants(matching: .any)["foregroundSelectedHandler"]
+        let selected = app.element("foregroundSelectedHandler")
         XCTAssertTrue(
-            waitForLabel(handler, in: selected, timeout: 20), file: file, line: line
+            selected.reachesLabel(handler, timeout: 20), file: file, line: line
         )
-        let requestID = app.descendants(matching: .any)["foregroundLastRequestID"].label
-        let scheduledRequestID = app.descendants(matching: .any)["foregroundScheduledRequestID"].label
+        let requestID = app.element("foregroundLastRequestID").label
+        let scheduledRequestID = app.element("foregroundScheduledRequestID").label
         XCTAssertNotEqual(requestID, "none", file: file, line: line)
         XCTAssertNotEqual(scheduledRequestID, "none", file: file, line: line)
         XCTAssertEqual(requestID, scheduledRequestID, file: file, line: line)
@@ -219,19 +211,19 @@ final class ForegroundPolicyProbeUITests: XCTestCase {
         line: UInt = #line
     ) {
         if startReplay { app.buttons["foregroundReplayLatest"].tap() }
-        let count = app.descendants(matching: .any)["foregroundReplayCount"]
+        let count = app.element("foregroundReplayCount")
         XCTAssertTrue(
-            waitForLabel("\(replayCount)", in: count, timeout: 20),
+            count.reachesLabel("\(replayCount)", timeout: 20),
             file: file,
             line: line
         )
-        let actualOptions = app.descendants(matching: .any)["foregroundReplayOptionsRawValue"]
+        let actualOptions = app.element("foregroundReplayOptionsRawValue")
         XCTAssertTrue(
-            waitForLabel("\(optionsRawValue)", in: actualOptions, timeout: 20),
+            actualOptions.reachesLabel("\(optionsRawValue)", timeout: 20),
             file: file,
             line: line
         )
-        let actualRequestID = app.descendants(matching: .any)["foregroundReplayRequestID"].label
+        let actualRequestID = app.element("foregroundReplayRequestID").label
         XCTAssertEqual(actualRequestID, requestID, file: file, line: line)
     }
 
@@ -239,18 +231,6 @@ final class ForegroundPolicyProbeUITests: XCTestCase {
         let release = app.buttons["foregroundReleaseInFlight"]
         guard release.waitForExistence(timeout: 2) else { return }
         release.tap()
-    }
-
-    private func waitForLabel(
-        _ label: String,
-        in element: XCUIElement,
-        timeout: TimeInterval = 10
-    ) -> Bool {
-        guard element.waitForExistence(timeout: timeout) else { return false }
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == %@", label), object: element
-        )
-        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 }
 #endif
