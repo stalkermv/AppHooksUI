@@ -1,56 +1,39 @@
-//
-//  View+onReceiveRemoteNotification.swift
-//
-//  Created by Valeriy Malishevskyi on 12.11.2024.
-//
-
 import SwiftUI
-import Combine
-
-/// A wrapper for the payload of a received push notification.
-public struct PushNotification {
-    public let userInfo: [AnyHashable: Any]
-}
 
 #if os(iOS)
-import UIKit
-public typealias RemoteNotificationResult = UIBackgroundFetchResult
-#else
-public enum RemoteNotificationResult {
-    case noData
-    case newData
-    case failed
-}
-#endif
-
+/// Registers one SwiftUI handler for background APNs notifications.
 extension View {
-
-    /// Registers a handler for incoming push notifications.
-    /// On macOS, this is a no-op.
-    public func onReceiveRemoteNotification(_ handler: @escaping (PushNotification) -> RemoteNotificationResult) -> some View {
-        #if os(iOS)
-        return modifier(ReceiveRemoteNotificationViewModifier(handler))
-        #else
-        return self // No-op on macOS
-        #endif
+    /// Handles a remote notification and returns the result sent to UIKit.
+    ///
+    /// The library owns the system completion callback. The handler stays
+    /// registered for as long as the view exists, including while a pushed
+    /// screen, a sheet or another tab covers it. If several views handle
+    /// pushes, the most recently shown one wins; removing it restores the one
+    /// shown before. If no view handles the event, `.noData` is sent
+    /// synchronously.
+    @MainActor
+    public func onReceiveRemoteNotification(
+        _ handler: @escaping @MainActor (PushNotification) -> RemoteNotificationResult
+    ) -> some View {
+        modifier(RemoteNotificationModifier(handler: handler))
     }
 }
 
-#if os(iOS)
-struct ReceiveRemoteNotificationViewModifier: ViewModifier {
+@MainActor
+private struct RemoteNotificationModifier: ViewModifier {
+    @EnvironmentObject private var appDelegate: ApplicationDelegate
+    @State private var registration = HandlerRegistration<ApplicationDelegate.RemoteNotificationHandler>()
 
-    @EnvironmentObject var appDelegate: ApplicationDelegate
-    let handler: (PushNotification) -> RemoteNotificationResult
-    
-    init(_ handler: @escaping (PushNotification) -> RemoteNotificationResult) {
-        self.handler = handler
-    }
-    
+    private let handlerRevision = UUID()
+    let handler: @MainActor (PushNotification) -> RemoteNotificationResult
+
     func body(content: Content) -> some View {
         content
-            .onReceive(appDelegate.didReceiveRemoteNotification) { notification in
-                let result = handler(PushNotification(userInfo: notification.userInfo))
-                notification.completionHandler(result)
+            .onAppear {
+                appDelegate.remoteNotificationHandlers.activate(registration, handler: handler)
+            }
+            .onChange(of: handlerRevision) {
+                appDelegate.remoteNotificationHandlers.update(registration, handler: handler)
             }
     }
 }

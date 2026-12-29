@@ -1,82 +1,111 @@
-struct ModuleDependencyResolver {
+/// Resolves application modules in deterministic topological order.
+///
+/// Each resolve snapshots keys and dependencies once. Initially ready modules
+/// enter a FIFO queue in input order; newly ready modules append in edge order.
+public struct ApplicationModuleResolver {
     private let modules: [ApplicationModule]
-    private let moduleMap: [ApplicationModuleKey: ApplicationModule]
 
-    init(modules: [ApplicationModule]) {
+    public init(modules: [ApplicationModule]) {
         self.modules = modules
-        self.moduleMap = Dictionary(uniqueKeysWithValues: modules.map { ($0.key, $0) })
     }
 
-    func resolve() throws -> [ApplicationModule] {
-        var adjacencyList: [ApplicationModuleKey: [ApplicationModuleKey]] = [:]
-        var inDegree: [ApplicationModuleKey: Int] = [:]
+    /// Resolves modules or throws a typed graph validation error.
+    public func resolve() throws -> [ApplicationModule] {
+        let graph = try DependencyGraph(modules.map(Registration.init))
+        return try graph.resolvedModules()
+    }
+}
 
-        for module in modules {
-            adjacencyList[module.key] = []
-            inDegree[module.key] = 0
+private struct Registration {
+    let module: any ApplicationModule
+    let key: ApplicationModuleKey
+    let dependencies: [ApplicationModuleKey]
+
+    init(_ module: any ApplicationModule) {
+        self.module = module
+        key = module.key
+        dependencies = module.dependencies
+    }
+}
+
+private struct DependencyGraph {
+    private let registrations: [Registration]
+    private var dependents: [ApplicationModuleKey: [Registration]] = [:]
+
+    init(_ registrations: [Registration]) throws {
+        self.registrations = registrations
+        for module in registrations {
+            guard dependents[module.key] == nil else {
+                throw ApplicationModuleResolutionError.duplicateModule(module.key)
+            }
+            dependents[module.key] = []
         }
 
-        for module in modules {
+        for module in registrations {
+            var seen = Set<ApplicationModuleKey>()
             for dependency in module.dependencies {
-                guard moduleMap[dependency] != nil else {
-                    throw DependencyResolutionError.missingDependency(
+                guard dependents[dependency] != nil else {
+                    throw ApplicationModuleResolutionError.missingDependency(
                         dependent: module.key,
                         missing: dependency
                     )
                 }
-
-                adjacencyList[dependency, default: []].append(module.key)
-                inDegree[module.key, default: 0] += 1
+                guard seen.insert(dependency).inserted else {
+                    throw ApplicationModuleResolutionError.duplicateDependency(
+                        dependent: module.key,
+                        dependency: dependency
+                    )
+                }
+                dependents[dependency, default: []].append(module)
             }
         }
+    }
 
-        var queue: [ApplicationModuleKey] = inDegree
-            .filter { $0.value == 0 }
-            .map(\.key)
-
-        var sortedKeys: [ApplicationModuleKey] = []
-        sortedKeys.reserveCapacity(modules.count)
-
+    func resolvedModules() throws -> [ApplicationModule] {
+        var remainingDependencyCount = Dictionary(
+            uniqueKeysWithValues: registrations.map { ($0.key, $0.dependencies.count) }
+        )
+        // The FIFO queue doubles as the result in configuration order.
+        var readyModules = registrations.filter { $0.dependencies.isEmpty }
         var index = 0
-        while index < queue.count {
-            let current = queue[index]
+        while index < readyModules.count {
+            let moduleKey = readyModules[index].key
             index += 1
-            sortedKeys.append(current)
-
-            for neighbor in adjacencyList[current, default: []] {
-                guard let currentDegree = inDegree[neighbor] else { continue }
-                let nextDegree = currentDegree - 1
-                inDegree[neighbor] = nextDegree
-
-                if nextDegree == 0 {
-                    queue.append(neighbor)
+            for dependent in dependents[moduleKey, default: []] {
+                remainingDependencyCount[dependent.key, default: 0] -= 1
+                if remainingDependencyCount[dependent.key] == 0 {
+                    readyModules.append(dependent)
                 }
             }
         }
 
-        if sortedKeys.count != modules.count {
-            let unresolvedKeys = inDegree
-                .filter { $0.value > 0 }
-                .map(\.key)
-
-            throw DependencyResolutionError.cyclicDependency(unresolvedKeys)
+        guard readyModules.count == registrations.count else {
+            let unresolvedKeys = registrations.map(\.key).filter { remainingDependencyCount[$0] != 0 }
+            throw ApplicationModuleResolutionError.cyclicDependency(unresolvedKeys)
         }
-
-        return sortedKeys.compactMap { moduleMap[$0] }
+        return readyModules.map(\.module)
     }
+}
 
-    enum DependencyResolutionError: Error, Equatable, CustomStringConvertible {
-        case missingDependency(dependent: ApplicationModuleKey, missing: ApplicationModuleKey)
-        case cyclicDependency([ApplicationModuleKey])
+/// Errors reported while validating an application-module graph.
+public enum ApplicationModuleResolutionError: Error, Equatable, Sendable, CustomStringConvertible {
+    case duplicateModule(ApplicationModuleKey)
+    case missingDependency(dependent: ApplicationModuleKey, missing: ApplicationModuleKey)
+    case duplicateDependency(dependent: ApplicationModuleKey, dependency: ApplicationModuleKey)
+    /// All unresolved keys in registration order, including modules blocked by a cycle.
+    case cyclicDependency([ApplicationModuleKey])
 
-        var description: String {
-            switch self {
-            case let .missingDependency(dependent, missing):
-                return "Dependency '\(missing.value)' required by '\(dependent.value)' is not registered."
-            case let .cyclicDependency(keys):
-                let keyList = keys.map(\.value).joined(separator: ", ")
-                return "Detected cyclic dependency between modules: [\(keyList)]."
-            }
+    public var description: String {
+        switch self {
+        case let .duplicateModule(key):
+            return "Module key '\(key.value)' is registered more than once."
+        case let .missingDependency(dependent, missing):
+            return "Dependency '\(missing.value)' required by '\(dependent.value)' is not registered."
+        case let .duplicateDependency(dependent, dependency):
+            return "Module '\(dependent.value)' declares dependency '\(dependency.value)' more than once."
+        case let .cyclicDependency(keys):
+            let keyList = keys.map(\.value).joined(separator: ", ")
+            return "Dependency cycle detected. Unresolved modules: [\(keyList)]."
         }
     }
 }
